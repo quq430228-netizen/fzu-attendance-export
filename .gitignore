@@ -1,0 +1,20 @@
+# 安装时生成的个人配置
+config.json
+class-settings.json
+定时运行时间.txt
+
+# 敏感数据：密码、学生名单、每日记录
+登录密码/
+data/*
+!data/weekly-roster.example.csv
+
+# 运行产物
+outputs/
+logs/
+每日运行情况.txt
+send-history.json
+
+# 其他
+*.bak
+*.lnk
+Thumbs.db

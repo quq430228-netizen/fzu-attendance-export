@@ -1,0 +1,24 @@
+{
+  "portalUrl": "https://yzsxg.fzu.edu.cn/",
+  "outputDirectory": "outputs",
+  "logDirectory": "logs",
+  "profileDirectory": "%LOCALAPPDATA%\\晚点名自动导出\\edge-profile",
+  "edgePath": "",
+  "debuggingPort": 9222,
+  "timeouts": {
+    "pageSeconds": 60,
+    "loginSeconds": 600,
+    "downloadSeconds": 120
+  },
+  "labels": {
+    "application": "晚点名管理（教师端）",
+    "queryMenu": "签到查询",
+    "statistics": "签到统计",
+    "reset": "重置",
+    "query": "查询",
+    "unsigned": "未签到",
+    "export": "导出",
+    "exportDialog": "请选择导出范围",
+    "confirm": "确定"
+  }
+}
