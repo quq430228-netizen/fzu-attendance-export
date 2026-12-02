@@ -455,7 +455,8 @@ function Wait-PageCondition {
 }
 
 function ConvertTo-JsString {
-    param([Parameter(Mandatory = $true)][string]$Value)
+    # 学号可留空：空字符串也必须能转成 ""，否则 Mandatory 参数会报“无法将参数绑定到参数 Value”
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
     return ($Value | ConvertTo-Json -Compress)
 }
 
@@ -855,6 +856,8 @@ try {
         Write-Host "结果目录：$outputDirectory"
         Write-Host "日志目录：$logDirectory"
         Write-Host "登录资料目录：$profileDirectory"
+        # 回归检查：学号留空时登录注入不能因空字符串参数绑定失败
+        if ((ConvertTo-JsString '') -cne '""') { throw '自检失败：空学号无法转换为 JavaScript 字符串。' }
         Write-Host '自检完成。'
         exit 0
     }
