@@ -102,6 +102,13 @@ function Read-Configuration {
         }
     }
 
+    if (-not $config.PSObject.Properties['nightImageDirectory'] -or [string]::IsNullOrWhiteSpace([string]$config.nightImageDirectory)) {
+        $config | Add-Member -NotePropertyName nightImageDirectory -NotePropertyValue 'outputs\11点未点名单\图片' -Force
+    }
+    if (-not $config.PSObject.Properties['nightWeeklyDirectory'] -or [string]::IsNullOrWhiteSpace([string]$config.nightWeeklyDirectory)) {
+        $config | Add-Member -NotePropertyName nightWeeklyDirectory -NotePropertyValue 'outputs\11点未点名单\周表' -Force
+    }
+
     $portalUri = $null
     if (-not [Uri]::TryCreate([string]$config.portalUrl, [UriKind]::Absolute, [ref]$portalUri) -or $portalUri.Scheme -ne 'https') {
         throw 'portalUrl 必须是有效的 HTTPS 地址。'
@@ -131,6 +138,9 @@ function Read-Configuration {
         throw "登录密码文件为空：$script:PasswordPath"
     }
     $config | Add-Member -NotePropertyName loginPassword -NotePropertyValue $password -Force
+    $loginAccount = ''
+    if ($config.PSObject.Properties['loginAccount']) { $loginAccount = [string]$config.loginAccount }
+    $config | Add-Member -NotePropertyName loginAccount -NotePropertyValue $loginAccount -Force
 
     return $config
 }
@@ -452,10 +462,12 @@ function ConvertTo-JsString {
 function Invoke-AutomaticLogin {
     param(
         [Parameter(Mandatory = $true)][string]$Password,
+        [string]$Account = '',
         [Parameter(Mandatory = $true)][int]$TimeoutSeconds
     )
 
     $jsPassword = ConvertTo-JsString $Password
+    $jsAccount = ConvertTo-JsString $Account
     $fillPasswordScript = @"
 (() => {
   const visible = element => {
@@ -468,6 +480,20 @@ function Invoke-AutomaticLogin {
       (input.placeholder || '').includes('密码'))
   );
   if (!passwordInput) return false;
+  const account = $jsAccount;
+  if (account) {
+    const accountInput = [...document.querySelectorAll('input')]
+      .filter(input => visible(input) && input !== passwordInput)
+      .find(input => (input.type === 'text' || input.type === 'tel' || input.type === '') &&
+        !(input.placeholder || '').includes('验证') && !input.readOnly);
+    if (accountInput && !accountInput.value) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      accountInput.focus();
+      setter.call(accountInput, account);
+      accountInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: account }));
+      accountInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
   const password = $jsPassword;
   const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   passwordInput.focus();
@@ -812,7 +838,7 @@ try {
     $config = Read-Configuration
     $classSettings = Read-ClassSettings
     $edgePath = Find-EdgePath -ConfiguredPath ([string]$config.edgePath)
-    $outputDirectory = if ($NightRun) { Join-Path $script:ServiceRoot 'outputs\11点未点名单\图片' } else { Resolve-ConfiguredPath -Value ([string]$config.outputDirectory) -RelativeToService }
+    $outputDirectory = if ($NightRun) { Resolve-ConfiguredPath -Value ([string]$config.nightImageDirectory) -RelativeToService } else { Resolve-ConfiguredPath -Value ([string]$config.outputDirectory) -RelativeToService }
     $weeklySnapshotDirectory = if ($NightRun) { Join-Path $script:ServiceRoot 'data\weekly-snapshots' } else { $null }
     $logDirectory = Resolve-ConfiguredPath -Value ([string]$config.logDirectory) -RelativeToService
     $profileDirectory = Resolve-ConfiguredPath -Value ([string]$config.profileDirectory)
@@ -920,7 +946,7 @@ try {
 
     if ($initialUrl -match 'sso\.fzu\.edu\.cn') {
         Write-Log '检测到统一认证页面，正在自动填写密码并登录。'
-        Invoke-AutomaticLogin -Password ([string]$config.loginPassword) -TimeoutSeconds ([int]$config.timeouts.pageSeconds)
+        Invoke-AutomaticLogin -Password ([string]$config.loginPassword) -Account ([string]$config.loginAccount) -TimeoutSeconds ([int]$config.timeouts.pageSeconds)
         Write-Log '登录信息已提交，等待进入一站式首页。'
     }
 
@@ -1052,7 +1078,7 @@ try {
             Write-AtomicJson -Path $snapshotPath -Value ([pscustomobject]@{Date=$queryDate;CapturedAt=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss');TotalUnsigned=0;Rows=@()})
             $message="今日（$queryDate）无人未签到。已生成全员签到情况图片并记录周表零人结果：$($images.gradeImage)"
         } else {
-            $message = "今日（$queryDate）无人未签到。已生成全级和$($classSettings.classImageSuffix)两张图片：$($images.gradeImage)；$($images.classImage)"
+            $message = "今日（$queryDate）无人未签到。已生成全级图片：$($images.gradeImage)"
         }
         Write-Log $message
         Show-ResultMessage -Kind Info -Message $message
@@ -1081,10 +1107,9 @@ try {
     if ($recordCount -gt 0 -and $images.gradeCount -ne $recordCount) { throw "源文件人数 $($images.gradeCount) 与网页人数 $recordCount 不一致，停止生成。" }
     if ($recordCount -lt 0 -and $images.gradeCount -lt (-$recordCount)) { throw "源文件人数 $($images.gradeCount) 少于当前页 $(-$recordCount) 条，停止生成。" }
     $pageImages = @($images.gradeImages) + @($images.classImages)
-    $expectedCount=if($NightRun){1}else{2}
+    $expectedCount=1
     if ($pageImages.Count -ne $expectedCount -or
-        (Split-Path -Leaf $pageImages[0]) -cne "${script:RunTimestamp}_全级.png" -or
-        (!$NightRun -and (Split-Path -Leaf $pageImages[1]) -cne ("${script:RunTimestamp}_" + [string]$classSettings.classImageSuffix + '.png'))) {
+        (Split-Path -Leaf $pageImages[0]) -cne "${script:RunTimestamp}_全级.png") {
         throw '最终图片数量或文件名不符合当前运行模式。'
     }
     $destinations = @($pageImages | ForEach-Object { Join-Path $outputDirectory (Split-Path -Leaf $_) })
@@ -1099,7 +1124,7 @@ try {
         Write-AtomicJson -Path $snapshotPath -Value ([pscustomobject]@{Date=$queryDate;CapturedAt=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss');TotalUnsigned=$images.gradeCount;Rows=@($images.weeklyRows)})
         Write-Log "夜间全级 $($images.gradeCount) 人；图片：$($destinations[0])；周表内部记录：$snapshotPath"
     }else{
-        Write-Log "全年级 $($images.gradeCount) 人，本班 $($images.classCount) 人；图片：$($destinations -join '；')"
+        Write-Log "全年级 $($images.gradeCount) 人；图片：$($destinations -join '；')"
     }
     if (-not $KeepBrowserOpen) { Close-AutomationBrowser }
     $exitCode = 0

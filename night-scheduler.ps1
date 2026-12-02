@@ -24,8 +24,15 @@ try{
     $exportCode=$LASTEXITCODE
     $weeklyCode='skipped'
     if($exportCode -eq 0){
+        $weeklyOutput=$null
+        try{
+            $config=Get-Content -LiteralPath (Join-Path $service 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+            if($config.nightWeeklyDirectory){$weeklyOutput=$config.nightWeeklyDirectory}
+        }catch{}
         $weeklyLog=Join-Path $logs "weekly-$tag.log"
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $service 'update-weekly-summary.ps1') -TargetDate ($now.ToString('yyyy-MM-dd')) *> $weeklyLog
+        $weeklyArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $service 'update-weekly-summary.ps1'),'-TargetDate',$now.ToString('yyyy-MM-dd'))
+        if($weeklyOutput){$weeklyArgs+=@('-OutputDirectory',$weeklyOutput)}
+        & powershell.exe @weeklyArgs *> $weeklyLog
         $weeklyCode=$LASTEXITCODE
     }
     $code=if($exportCode -eq 0 -and $weeklyCode -eq 0){0}else{1}

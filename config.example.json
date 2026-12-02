@@ -1,6 +1,9 @@
 {
   "portalUrl": "https://yzsxg.fzu.edu.cn/",
   "outputDirectory": "outputs",
+  "nightImageDirectory": "outputs\\11点未点名单\\图片",
+  "nightWeeklyDirectory": "outputs\\11点未点名单\\周表",
+  "loginAccount": "",
   "logDirectory": "logs",
   "profileDirectory": "%LOCALAPPDATA%\\晚点名自动导出\\edge-profile",
   "edgePath": "",

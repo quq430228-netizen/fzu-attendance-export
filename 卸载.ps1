@@ -29,7 +29,7 @@ if ($task) {
 }
 
 $desktop = [Environment]::GetFolderPath('Desktop')
-foreach ($name in @('启动导出.lnk', '修改自动运行时间.lnk', '自动运行开关.lnk')) {
+foreach ($name in @('启动导出.lnk', '配置向导.lnk', '修改自动运行时间.lnk', '自动运行开关.lnk')) {
     $path = Join-Path $desktop $name
     if (Test-Path -LiteralPath $path -PathType Leaf) {
         $wsh = New-Object -ComObject WScript.Shell
