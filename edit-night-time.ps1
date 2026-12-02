@@ -4,6 +4,15 @@ $ErrorActionPreference = 'Stop'
 $serviceRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $timeFile = Join-Path $serviceRoot '定时运行时间.txt'
 $taskName = '晚点名夜间导出'
+$taskConfigPath = Join-Path $serviceRoot 'config.json'
+if (Test-Path -LiteralPath $taskConfigPath -PathType Leaf) {
+    try {
+        $taskConfig = Get-Content -LiteralPath $taskConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($taskConfig.PSObject.Properties['scheduledTaskName'] -and -not [string]::IsNullOrWhiteSpace([string]$taskConfig.scheduledTaskName)) {
+            $taskName = ([string]$taskConfig.scheduledTaskName).Trim()
+        }
+    } catch {}
+}
 $timePattern = '^([01][0-9]|2[0-3]):[0-5][0-9]$'
 
 function Get-CurrentTime {

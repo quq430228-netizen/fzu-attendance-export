@@ -3,6 +3,15 @@
 $ErrorActionPreference = 'Stop'
 $serviceRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $taskName = '晚点名夜间导出'
+$taskConfigPath = Join-Path $serviceRoot 'config.json'
+if (Test-Path -LiteralPath $taskConfigPath -PathType Leaf) {
+    try {
+        $taskConfig = Get-Content -LiteralPath $taskConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($taskConfig.PSObject.Properties['scheduledTaskName'] -and -not [string]::IsNullOrWhiteSpace([string]$taskConfig.scheduledTaskName)) {
+            $taskName = ([string]$taskConfig.scheduledTaskName).Trim()
+        }
+    } catch {}
+}
 
 function Get-NightEnabled {
     $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction Stop

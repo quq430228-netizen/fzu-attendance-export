@@ -24,6 +24,9 @@ function Read-ExistingJson([string]$Path) {
 }
 
 $config = Read-ExistingJson $configPath
+if ($config -and $config.PSObject.Properties['scheduledTaskName'] -and -not [string]::IsNullOrWhiteSpace([string]$config.scheduledTaskName)) {
+    $taskName = ([string]$config.scheduledTaskName).Trim()
+}
 $defaults = @{
     account = if ($config -and $config.loginAccount) { [string]$config.loginAccount } else { '' }
     gradeYear = ''
