@@ -86,7 +86,7 @@ $note2 = Add-Label '生成的周表名形如 2026.11.23-29晚点名未签到情�
 Add-Label '每晚自动运行时间（HH:mm，北京时间）：' 24 228 | Out-Null
 $timeBox = Add-TextBox 24 248 100 $defaults.runTime
 
-Add-Label '年级学生名单（xlsx 或 CSV，表头：学号、姓名、是否免签）：' 24 280 | Out-Null
+Add-Label '年级学生名单（表头：学号、姓名、是否免签；免签填 是/否 或 1/0）：' 24 280 | Out-Null
 $rosterBox = Add-TextBox 24 300 420 ''
 $rosterBox.ReadOnly = $true
 $browseRoster = New-Object Windows.Forms.Button
