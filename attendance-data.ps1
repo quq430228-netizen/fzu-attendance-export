@@ -178,8 +178,7 @@ function New-EmptyAttendanceImages {
     $gradeRows = @()
     if ($GradeOnly) { $gradeRows = @(Get-NightAttendanceRows -UnsignedRows @() -RosterPath $RosterPath) }
     $grade = Save-DirectAttendanceImage -FullRoster:$GradeOnly -Rows $gradeRows -Title '全年级' -QueryDate $QueryDate -CapturedAt $capturedAt -OutputDirectory $OutputDirectory -RunTimestamp $RunTimestamp -Suffix '全级'
-    $own = if ($GradeOnly) { $null } else { Save-DirectAttendanceImage -Rows @() -Title ([string]$ClassSettings.className) -QueryDate $QueryDate -CapturedAt $capturedAt -OutputDirectory $OutputDirectory -RunTimestamp $RunTimestamp -Suffix ([string]$ClassSettings.classImageSuffix) }
-    return [pscustomobject]@{gradeCount=0;classCount=0;gradeImage=$grade;classImage=$own}
+    return [pscustomobject]@{gradeCount=0;classCount=0;gradeImage=$grade;gradeImages=@($grade);classImages=@()}
 }
 
 function New-EmptyAttendanceWorkbook {
@@ -233,15 +232,13 @@ function Export-AttendanceImages {
         }
         $book.Close($false); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($sheet); $sheet=$null
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($book); $book=$null
-        $own=@(Get-ClassRows -Rows $rows.ToArray() -Settings $ClassSettings)
         $weeklyRows=@($rows.ToArray() | Where-Object { $_.Year -ceq ([string]$ClassSettings.gradeYear) } | ForEach-Object { [pscustomobject]@{Id=[string]$_.Id;Name=[string]$_.Name} })
+        # 手动导出完整保留网页未签到记录；仅夜间全名单图片按年级名单展开免签状态。
         $gradeRows = if ($GradeOnly) { @(Get-NightAttendanceRows -UnsignedRows $weeklyRows -RosterPath $RosterPath) } else { $rows.ToArray() }
         $grade=Save-DirectAttendanceImage -FullRoster:$GradeOnly -Rows @($gradeRows) -Title '全年级' -QueryDate $QueryDate -CapturedAt $capturedAt -OutputDirectory $OutputDirectory -RunTimestamp $RunTimestamp -Suffix '全级'
-        $class=if ($GradeOnly) { $null } else { Save-DirectAttendanceImage -Rows $own -Title ([string]$ClassSettings.className) -QueryDate $QueryDate -CapturedAt $capturedAt -OutputDirectory $OutputDirectory -RunTimestamp $RunTimestamp -Suffix ([string]$ClassSettings.classImageSuffix) }
 
-        $result=[pscustomobject]@{gradeCount=$rows.Count;classCount=$own.Count;gradeImages=@($grade);classImages=@();weeklyRows=$weeklyRows}
-        if (!$GradeOnly) { $result.classImages=@($class) }
-        return $result
+        # 两种运行模式都只交付一张全级图片，不再生成或验收本班图片。
+        return [pscustomobject]@{gradeCount=$rows.Count;classCount=0;gradeImages=@($grade);classImages=@();weeklyRows=$weeklyRows}
     } finally {
         if($book){$book.Close($false)}
         if($excel){$excel.Quit()}

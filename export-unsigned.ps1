@@ -1142,7 +1142,7 @@ try {
     $images = Export-AttendanceImages -SourcePath $sourceWorkbook -OutputDirectory $workDirectory -RunTimestamp $script:RunTimestamp -QueryDate $queryDate -ClassSettings $classSettings -GradeOnly:$NightRun -RosterPath (Join-Path $script:ServiceRoot 'data\weekly-roster.csv')
     if ($recordCount -gt 0 -and $images.gradeCount -ne $recordCount) { throw "源文件人数 $($images.gradeCount) 与网页人数 $recordCount 不一致，停止生成。" }
     if ($recordCount -lt 0 -and $images.gradeCount -lt (-$recordCount)) { throw "源文件人数 $($images.gradeCount) 少于当前页 $(-$recordCount) 条，停止生成。" }
-    $pageImages = @($images.gradeImages) + @($images.classImages)
+    $pageImages = @($images.gradeImages)
     $expectedCount=1
     if ($pageImages.Count -ne $expectedCount -or
         (Split-Path -Leaf $pageImages[0]) -cne "${script:RunTimestamp}_全级.png") {
