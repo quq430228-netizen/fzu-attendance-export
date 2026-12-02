@@ -139,7 +139,10 @@ function Read-Configuration {
     }
     $config | Add-Member -NotePropertyName loginPassword -NotePropertyValue $password -Force
     $loginAccount = ''
-    if ($config.PSObject.Properties['loginAccount']) { $loginAccount = [string]$config.loginAccount }
+    if ($config.PSObject.Properties['loginAccount']) { $loginAccount = ([string]$config.loginAccount).Trim() }
+    if ([string]::IsNullOrWhiteSpace($loginAccount)) {
+        throw '未配置统一认证学号。请运行 配置向导.vbs，填写学号后保存配置。'
+    }
     $config | Add-Member -NotePropertyName loginAccount -NotePropertyValue $loginAccount -Force
 
     return $config
@@ -270,6 +273,37 @@ function Disconnect-Cdp {
     }
 }
 
+function Set-DownloadBehavior {
+    if (-not $script:DownloadDirectory) { return }
+
+    # Edge 在登录跳转、打开新标签页后可能换 CDP 目标；每个目标都要设置，
+    # 否则文件会落回 Edge 默认的“下载”目录，程序等待临时目录直到超时。
+    $parameters = @{
+        behavior = 'allow'
+        downloadPath = $script:DownloadDirectory
+        eventsEnabled = $true
+    }
+    $browserBehaviorSet = $false
+    $browserError = ''
+    try {
+        [void](Send-CdpCommand -Method 'Browser.setDownloadBehavior' -Parameters $parameters)
+        $browserBehaviorSet = $true
+    } catch {
+        $browserError = $_.Exception.Message
+    }
+    try {
+        # 兼容仍只支持页面级下载设置的 Edge 版本。
+        [void](Send-CdpCommand -Method 'Page.setDownloadBehavior' -Parameters @{
+            behavior = 'allow'
+            downloadPath = $script:DownloadDirectory
+        })
+    } catch {
+        if (-not $browserBehaviorSet) {
+            throw "无法设置 Edge 下载目录：$browserError；$($_.Exception.Message)"
+        }
+    }
+}
+
 function Connect-CdpTarget {
     param([Parameter(Mandatory = $true)][string]$WebSocketUrl)
 
@@ -389,6 +423,7 @@ function Select-AutomationPage {
                     [void](Connect-CdpTarget -WebSocketUrl $webSocketUrl)
                     [void](Send-CdpCommand -Method 'Runtime.enable')
                     [void](Send-CdpCommand -Method 'Page.enable')
+                    Set-DownloadBehavior
 
                     $actualUrl = [string](Invoke-PageScript -Script 'window.location.href')
                     if ([string]::IsNullOrWhiteSpace($actualUrl)) {
@@ -455,7 +490,7 @@ function Wait-PageCondition {
 }
 
 function ConvertTo-JsString {
-    # 学号可留空：空字符串也必须能转成 ""，否则 Mandatory 参数会报“无法将参数绑定到参数 Value”
+    # 保留空字符串兼容，避免 PowerShell Mandatory 参数绑定失败。
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
     return ($Value | ConvertTo-Json -Compress)
 }
@@ -463,7 +498,7 @@ function ConvertTo-JsString {
 function Invoke-AutomaticLogin {
     param(
         [Parameter(Mandatory = $true)][string]$Password,
-        [string]$Account = '',
+        [Parameter(Mandatory = $true)][string]$Account,
         [Parameter(Mandatory = $true)][int]$TimeoutSeconds
     )
 
@@ -482,29 +517,29 @@ function Invoke-AutomaticLogin {
   );
   if (!passwordInput) return false;
   const account = $jsAccount;
-  if (account) {
-    const accountInput = [...document.querySelectorAll('input')]
-      .filter(input => visible(input) && input !== passwordInput)
-      .find(input => (input.type === 'text' || input.type === 'tel' || input.type === '') &&
-        !(input.placeholder || '').includes('验证') && !input.readOnly);
-    if (accountInput && !accountInput.value) {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      accountInput.focus();
-      setter.call(accountInput, account);
-      accountInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: account }));
-      accountInput.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+  const accountInput = [...document.querySelectorAll('input')]
+    .filter(input => visible(input) && input !== passwordInput)
+    .find(input => (input.type === 'text' || input.type === 'tel' || input.type === '') &&
+      !(input.placeholder || '').includes('验证') && !input.readOnly);
+  if (!accountInput) return false;
+  if (accountInput.value !== account) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    accountInput.focus();
+    setter.call(accountInput, account);
+    accountInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: account }));
+    accountInput.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  if (accountInput.value !== account) return false;
   const password = $jsPassword;
   const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   passwordInput.focus();
   valueSetter.call(passwordInput, password);
   passwordInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: password }));
   passwordInput.dispatchEvent(new Event('change', { bubbles: true }));
-  return passwordInput.value === password;
+  return accountInput.value === account && passwordInput.value === password;
 })()
 "@
-    Wait-PageCondition -Script $fillPasswordScript -TimeoutSeconds $TimeoutSeconds -FailureMessage '未找到统一认证密码输入框或密码未能填入。'
+    Wait-PageCondition -Script $fillPasswordScript -TimeoutSeconds $TimeoutSeconds -FailureMessage '未能自动填写统一认证学号和密码。请确认配置向导中的学号正确，且当前停留在“用户名密码”登录页。'
 
     $submitLoginScript = @'
 (() => {
@@ -856,8 +891,8 @@ try {
         Write-Host "结果目录：$outputDirectory"
         Write-Host "日志目录：$logDirectory"
         Write-Host "登录资料目录：$profileDirectory"
-        # 回归检查：学号留空时登录注入不能因空字符串参数绑定失败
-        if ((ConvertTo-JsString '') -cne '""') { throw '自检失败：空学号无法转换为 JavaScript 字符串。' }
+        # 回归检查：空字符串参数绑定失败会阻断登录脚本生成。
+        if ((ConvertTo-JsString '') -cne '""') { throw '自检失败：空字符串无法转换为 JavaScript 字符串。' }
         Write-Host '自检完成。'
         exit 0
     }
@@ -930,11 +965,7 @@ try {
     }
     $initialTarget = Select-AutomationPage -Port $port -TimeoutSeconds ([int]$config.timeouts.pageSeconds)
 
-    [void](Send-CdpCommand -Method 'Browser.setDownloadBehavior' -Parameters @{
-        behavior = 'allow'
-        downloadPath = $script:DownloadDirectory
-        eventsEnabled = $true
-    })
+    Set-DownloadBehavior
 
     $initialUrl = [string](Invoke-PageScript -Script 'window.location.href')
     if ([string]::IsNullOrWhiteSpace($initialUrl)) {
@@ -948,7 +979,7 @@ try {
     }
 
     if ($initialUrl -match 'sso\.fzu\.edu\.cn') {
-        Write-Log '检测到统一认证页面，正在自动填写密码并登录。'
+        Write-Log '检测到统一认证页面，正在自动填写学号和密码并登录。'
         Invoke-AutomaticLogin -Password ([string]$config.loginPassword) -Account ([string]$config.loginAccount) -TimeoutSeconds ([int]$config.timeouts.pageSeconds)
         Write-Log '登录信息已提交，等待进入一站式首页。'
     }
@@ -1089,6 +1120,8 @@ try {
         return
     }
 
+    # 在最终导出页面再设置一次，避免登录后新标签页沿用 Edge 默认下载目录。
+    Set-DownloadBehavior
     $downloadStartedAt = Get-Date
     Click-PageText -Text ([string]$config.labels.export) -TimeoutSeconds ([int]$config.timeouts.pageSeconds)
     Wait-DocumentText -Text ([string]$config.labels.exportDialog) -TimeoutSeconds ([int]$config.timeouts.pageSeconds)

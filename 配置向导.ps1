@@ -65,7 +65,7 @@ function Add-TextBox([int]$X, [int]$Y, [int]$Width, [string]$Value) {
     return $box
 }
 
-Add-Label '统一认证学号（登录页需要输入账号时才用到，可留空）：' 24 20 | Out-Null
+Add-Label '统一认证学号（保存后登录时自动填写）：' 24 20 | Out-Null
 $accountBox = Add-TextBox 24 40 300 $defaults.account
 
 Add-Label '统一认证密码：' 24 72 | Out-Null
@@ -163,6 +163,7 @@ $saveButton.Add_Click({
         $nightDir = $nightDirBox.Text.Trim()
         $weeklyDir = $weeklyDirBox.Text.Trim()
 
+        if (-not $account) { throw '请填写统一认证学号，保存后程序会自动填写学号和密码登录。' }
         if ($gradeYear -cnotmatch '^\d{4}$') { throw '年级年份必须是四位数字，例如 2023。' }
         if (-not $weeklyTag) { throw '周表年级标识不能为空，例如 23级本。' }
         if ($runTime -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]$') { throw '运行时间格式必须是 HH:mm，例如 23:00。' }
